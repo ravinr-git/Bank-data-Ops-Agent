@@ -228,12 +228,19 @@ The first numeric scorer pulled every number out of the answer and passed if any
 
 ---
 
+## How it was built
+
+Built with Claude Code as a pair programmer. I wrote the spec, ran each phase, reviewed and tested the output, and debugged the failures listed above.
+
+---
+
 ## What I'd do for production
 
 - **Shared checkpointer.** `MemorySaver` keeps threads in one process's memory, which is why the container runs a single Uvicorn worker. For more than one worker or task, swap in LangGraph's Postgres (or Redis) checkpointer so any replica can continue any thread and conversations survive restarts. Add a TTL so old threads expire.
 - **Authentication and authorisation.** `/ask` is open. Put it behind the bank's SSO (OIDC via an ALB or API Gateway authorizer), bind `thread_id` to the authenticated user so one user can't read another's thread, and rate-limit per user to cap cost.
 - **Schema in the prompt to cut latency.** Most questions spend their first model call and tool round trip on `list_tables` / `describe_table`. The schema is small and stable, so render it into the system prompt at startup (and mark it for prompt caching). That removes a model call per question (about a second) and makes cached input tokens much cheaper.
 - **Bedrock Guardrails** on top of the regex guard, for prompt-attack and PII filters that don't rely on a phrase list.
+- **Data protection.** Query results are sent to the model, so for real customer data, tools should return aggregates where possible and mask PII columns (names, account numbers) before results reach the model, with the model running inside the bank's own cloud account via Bedrock.
 - **IAM least privilege.** The task role is allowed `bedrock:InvokeModel` on the one model ARN only, and database credentials are read-only, scoped to the reconciliation schemas.
 - **A real warehouse instead of DuckDB** (Redshift, Snowflake or Athena) through a read-only role, with the same SELECT-only guard, row caps and query timeouts.
 - **Model routing.** Send simple lookups to a small model and multi-step reconciliations to a larger one, based on a cheap classifier or the first plan.
