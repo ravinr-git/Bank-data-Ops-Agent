@@ -4,6 +4,7 @@
 
 # --- LLM + agent ---
 langchain-aws>=1.10,<2          # ChatBedrockConverse (AWS Bedrock chat models)
+langchain-anthropic>=1.9,<2     # ChatAnthropic (Anthropic API; LLM_PROVIDER=anthropic)
 langchain-core>=1.9,<2          # @tool decorator, message types
 langgraph>=1.3,<2               # StateGraph, ToolNode, MemorySaver
 boto3>=1.45,<2                  # AWS SDK used by langchain-aws under the hood

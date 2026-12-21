@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,10 +31,19 @@ class Settings(BaseSettings):
         extra="ignore",  # unrelated vars in .env don't cause errors
     )
 
+    # --- LLM provider switch ---
+    # "bedrock" = AWS Bedrock (the spec's target); "anthropic" = Anthropic API directly.
+    # Only app/llm.py reads this; everything else just gets "a chat model".
+    llm_provider: Literal["bedrock", "anthropic"] = "anthropic"
+
     # --- AWS / Bedrock ---
     aws_region: str = "us-east-1"
     aws_profile: str | None = None
     bedrock_model_id: str = ""  # empty is allowed so tests run without AWS
+
+    # --- Anthropic API (used when llm_provider == "anthropic") ---
+    anthropic_api_key: SecretStr | None = None
+    anthropic_model: str = "claude-opus-5-5"
 
     # --- Agent limits ---
     max_tokens: int = Field(default=1024, gt=0, le=8192)
@@ -45,13 +55,18 @@ class Settings(BaseSettings):
     langsmith_api_key: SecretStr | None = None  # SecretStr: never printed in logs/repr
     langsmith_project: str = "bank-data-ops-agent"
 
-    @field_validator("aws_profile", "langsmith_api_key", mode="before")
+    @field_validator("aws_profile", "langsmith_api_key", "anthropic_api_key", mode="before")
     @classmethod
     def _blank_to_none(cls, value):
         # `AWS_PROFILE=` in .env means "not set", not "a profile called ''".
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @property
+    def model_name(self) -> str:
+        """The model ID the active provider will call (for /health, logs, eval reports)."""
+        return self.bedrock_model_id if self.llm_provider == "bedrock" else self.anthropic_model
 
     def apply_tracing_env(self) -> None:
         """Copy LangSmith settings into os.environ.
