@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     agent_recursion_limit: int = Field(default=12, ge=2, le=100)
     sql_row_limit: int = Field(default=200, gt=0, le=10_000)
 
+    # --- API logging ---
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
     # --- LangSmith tracing ---
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None  # SecretStr: never printed in logs/repr
