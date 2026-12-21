@@ -57,8 +57,10 @@ class Settings(BaseSettings):
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None  # SecretStr: never printed in logs/repr
     langsmith_project: str = "bank-data-ops-agent"
+    # Regional / self-hosted API URL, e.g. https://aws.api.smith.langchain.com. Empty = client default.
+    langsmith_endpoint: str | None = None
 
-    @field_validator("aws_profile", "langsmith_api_key", "anthropic_api_key", mode="before")
+    @field_validator("aws_profile", "langsmith_api_key", "langsmith_endpoint", "anthropic_api_key", mode="before")
     @classmethod
     def _blank_to_none(cls, value):
         # `AWS_PROFILE=` in .env means "not set", not "a profile called ''".
@@ -82,6 +84,8 @@ class Settings(BaseSettings):
         os.environ["LANGSMITH_PROJECT"] = self.langsmith_project
         if self.langsmith_api_key:
             os.environ["LANGSMITH_API_KEY"] = self.langsmith_api_key.get_secret_value()
+        if self.langsmith_endpoint:
+            os.environ["LANGSMITH_ENDPOINT"] = self.langsmith_endpoint
 
 
 @lru_cache
