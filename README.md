@@ -8,6 +8,24 @@ The sample warehouse (DuckDB, fixed seed) has 200 customers, 300 accounts and ~2
 
 ---
 
+## Demo
+
+The front end at http://localhost:8000, running in the Docker container (`claude-haiku-5-5`). Screenshots were taken with Playwright on 21 Dec 2026.
+
+**1. A reconciliation question.** The agent calls `reconcile_source_target` for November, finds the 11 missing transactions, explains the other problems that change the row count, and says how it got the figures. The "SQL used" section is expanded: here it shows none, because the built-in reconciliation tool answered the question without hand-written SQL.
+
+![November missing-transactions question and answer, with the SQL used section expanded](docs/images/01-november-missing.png)
+
+**2. A follow-up on the same thread.** "And for October?" carries no context of its own. The conversation ID stays the same, the agent reuses the earlier question with the new month, and it finds 9 missing transactions.
+
+![Follow-up question "And for October?" answered on the same conversation thread](docs/images/02-october-follow-up.png)
+
+**3. A write request, refused.** The guard node blocks "Drop table target_transactions" in plain Python before any model call (HTTP 400, 0 tokens). The database is read-only as well, so the request would fail even if it got through.
+
+![Drop table request refused by the guard](docs/images/03-blocked-drop-table.png)
+
+---
+
 ## Architecture
 
 ```mermaid
