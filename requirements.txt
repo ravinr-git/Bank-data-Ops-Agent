@@ -1,0 +1,25 @@
+# Bank Data Ops Agent: Python dependencies (Python 3.11+).
+# Lower bounds are the versions this project was built against (Dec 2026);
+# upper bounds stop a future major release from silently breaking the build.
+
+# --- LLM + agent ---
+langchain-aws>=1.10,<2          # ChatBedrockConverse (AWS Bedrock chat models)
+langchain-core>=1.9,<2          # @tool decorator, message types
+langgraph>=1.3,<2               # StateGraph, ToolNode, MemorySaver
+boto3>=1.45,<2                  # AWS SDK used by langchain-aws under the hood
+
+# --- Data ---
+duckdb>=2.0,<3                  # local single-file analytical database
+
+# --- API ---
+fastapi>=0.168,<1
+uvicorn[standard]>=0.58,<1
+pydantic>=2.14,<3
+pydantic-settings>=2.16,<3      # reads settings from env vars / .env
+
+# --- Tracing / evaluation ---
+langsmith>=0.18,<1
+
+# --- Tests ---
+pytest>=9.2,<10
+httpx>=0.29,<1                  # required by FastAPI's TestClient

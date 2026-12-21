@@ -1,0 +1,29 @@
+# --- Secrets: never commit ---
+.env
+.env.*
+!.env.example
+*.pem
+.aws/
+
+# --- Python virtual environment and caches ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- Generated data (rebuilt by `make data`) ---
+data/*.duckdb
+data/*.duckdb.wal
+data/injected_issues.json
+
+# --- Eval outputs (one file per run) ---
+evals/results_*.json
+
+# --- OS / editor noise ---
+.DS_Store
+.idea/
+.vscode/
