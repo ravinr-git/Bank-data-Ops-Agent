@@ -1,5 +1,6 @@
 """FastAPI app: the HTTP front door to the LangGraph agent.
 
+    GET  /        -> the static front end (app/static/index.html)
     GET  /health  -> {"status": "ok", "model": <model id>}
     POST /ask     -> run one question through the graph on a thread
 
@@ -15,8 +16,9 @@ A request to /ask flows like this:
         recursion limit reached   -> 504 AGENT_STEP_LIMIT
         any exception             -> 500 INTERNAL_ERROR (safe message; details only in the log)
         otherwise                 -> 200 AskResponse
-  5. Exactly one JSON log line is written per request. The question's TEXT is never
-     logged at INFO level, only its length: questions can contain customer details.
+  5. Exactly one JSON log line is written per request, with the latency split into
+     model_calls_ms (each model call, in order) and tools_ms. The question's TEXT is
+     never logged at INFO level, only its length: questions can contain customer details.
 """
 
 from __future__ import annotations
@@ -29,14 +31,15 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from langgraph.graph.state import CompiledStateGraph
 
-from app.agent.graph import get_graph, run_agent
+from app.agent.graph import StepTimer, get_graph, run_agent
 from app.api.schemas import (
     AskRequest,
     AskResponse,
@@ -54,6 +57,8 @@ SAFE_INTERNAL_MESSAGE = (
     "Something went wrong while answering. The error has been logged; please try again."
 )
 SAFE_CONFIG_MESSAGE = "The language model is not configured on the server."
+
+INDEX_HTML = Path(__file__).resolve().parent.parent / "static" / "index.html"
 
 
 # ---------------------------------------------------------------- logging
@@ -212,6 +217,12 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    """The one-page front end (app/static/index.html): a question box that calls POST /ask."""
+    return FileResponse(INDEX_HTML, media_type="text/html")
+
+
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse(status="ok", model=get_settings().model_name)
@@ -227,11 +238,13 @@ def ask(
     thread_id = body.thread_id or str(uuid.uuid4())
     started = time.perf_counter()
     fields: dict[str, Any] = {"thread_id": thread_id, "question_chars": len(body.question)}
+    timer = StepTimer()  # ours, so a failed run's timings still reach the log
 
     try:
-        result = run_agent(body.question, thread_id=thread_id, graph=graph)
+        result = run_agent(body.question, thread_id=thread_id, graph=graph, timer=timer)
     except Exception as exc:
-        fields.update(status=500, error_code=ErrorCode.INTERNAL_ERROR.value, latency_ms=elapsed_ms(started))
+        fields.update(status=500, error_code=ErrorCode.INTERNAL_ERROR.value,
+                      latency_ms=elapsed_ms(started), **timer.summary())
         log_event(logging.ERROR, "ask_failed", fields, exc_info=True)
         raise ApiError(500, ErrorCode.INTERNAL_ERROR, SAFE_INTERNAL_MESSAGE, thread_id) from exc
 
@@ -240,6 +253,9 @@ def ask(
         tool_calls=result["tool_calls"],
         sql_queries=len(result["sql_queries"]),
         latency_ms=latency_ms,
+        # Where the time went: one entry per model call, in order, plus all tool time.
+        # A slow first entry with fast tools points upstream (network / API), not at us.
+        **timer.summary(),
     )
 
     if result["blocked"]:

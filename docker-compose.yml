@@ -1,0 +1,20 @@
+# docker compose up --build      -> http://localhost:8000
+#
+# Secrets come from .env at RUN time (env_file), never from the image.
+# For LLM_PROVIDER=bedrock inside Docker there is no ~/.aws in the container:
+# leave AWS_PROFILE blank in .env and set AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
+# (and AWS_SESSION_TOKEN if temporary) there instead.
+
+services:
+  api:
+    build: .
+    image: bank-data-ops-agent:latest
+    env_file: .env
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    read_only: true          # the app never writes after build; DuckDB is opened read-only
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true

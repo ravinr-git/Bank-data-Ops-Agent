@@ -1,0 +1,28 @@
+# Keep secrets, local state and bulk out of the build context.
+# Only requirements.txt, app/ and scripts/ are copied into the image.
+
+# --- Secrets: never in the image ---
+.env
+.env.*
+*.pem
+.aws/
+
+# --- Local environments, caches, VCS ---
+.git/
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.DS_Store
+.idea/
+.vscode/
+
+# --- Generated locally (the image builds its own data) ---
+data/*.duckdb
+data/*.duckdb.wal
+data/injected_issues.json
+evals/results_*.json

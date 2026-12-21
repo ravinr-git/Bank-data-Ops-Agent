@@ -120,6 +120,13 @@ def test_health(client):
     assert resp.json() == {"status": "ok", "model": get_settings().model_name}
 
 
+def test_index_serves_front_end(client):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/html")
+    assert 'fetch("/ask"' in resp.text
+
+
 def test_ask_runs_tool_and_returns_full_shape(client, fake_model, nov_target_count):
     resp = client.post("/ask", json={"question": "How many transactions were loaded in Nov 2026?"})
 
@@ -276,6 +283,11 @@ def test_each_request_logs_one_json_line_without_question_text(client, caplog):
     assert line["tool_calls"] == 1
     assert line["status"] == 200
     assert isinstance(line["latency_ms"], int)
+    # Step timings: the fake model is called twice (tool call, then answer); one run_sql.
+    assert len(line["model_calls_ms"]) == 2
+    assert all(isinstance(ms, int) and ms >= 0 for ms in line["model_calls_ms"])
+    assert isinstance(line["tools_ms"], int) and line["tools_ms"] >= 0
+    assert sum(line["model_calls_ms"]) + line["tools_ms"] <= line["latency_ms"] + 1
     assert secret not in caplog.text
     assert all(secret not in json.dumps(entry) for entry in _api_log_lines(caplog))
 
@@ -291,3 +303,5 @@ def test_error_requests_are_logged_with_their_code(client, fake_model, caplog):
     assert by_event["ask_blocked"]["status"] == 400
     assert by_event["ask_failed"]["error_code"] == "INTERNAL_ERROR"
     assert by_event["ask_failed"]["exc_type"] == "RuntimeError"  # details go to the log, not the client
+    assert len(by_event["ask_failed"]["model_calls_ms"]) == 1  # the failed model call is still timed
+    assert by_event["ask_blocked"]["model_calls_ms"] == []  # blocked by the guard: no model call made

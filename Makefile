@@ -25,9 +25,8 @@ run:              ## start the API with auto-reload on http://127.0.0.1:8000
 evals:            ## score the agent on evals/questions.jsonl
 	$(PY) evals/run_evals.py
 
-docker:           ## build and run the container (AWS creds passed at run time)
-	docker build -t $(IMAGE) .
-	docker run --rm -p 8000:8000 --env-file .env $(IMAGE)
+docker:           ## build and run the container (secrets read from .env at run time)
+	docker compose up --build
 
 clean:            ## remove caches (keeps .venv and data)
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +

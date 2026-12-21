@@ -25,10 +25,13 @@ same conversation.
 from __future__ import annotations
 
 import re
+import threading
+import time
 import uuid
 from functools import lru_cache
 from typing import Any, Literal
 
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -170,6 +173,57 @@ def make_config(thread_id: str) -> RunnableConfig:
     }
 
 
+# ---------------------------------------------------------------- timing
+
+class StepTimer(BaseCallbackHandler):
+    """Wall-clock time of each model call and each tool call in one run.
+
+    Passed as a callback to graph.invoke, so it sees every chat model and tool run
+    without touching the nodes or the checkpointed state. Failed calls are timed too
+    (on_*_error): a model call that hangs and then errors is exactly what we want to see.
+    ToolNode may run several tools in parallel threads, hence the lock.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._started: dict[uuid.UUID, float] = {}
+        self.model_calls_ms: list[int] = []
+        self.tool_calls_ms: list[int] = []
+
+    def _begin(self, run_id: uuid.UUID) -> None:
+        with self._lock:
+            self._started[run_id] = time.perf_counter()
+
+    def _end(self, run_id: uuid.UUID, into: list[int]) -> None:
+        with self._lock:
+            started = self._started.pop(run_id, None)
+            if started is not None:
+                into.append(int((time.perf_counter() - started) * 1000))
+
+    def on_chat_model_start(self, serialized, messages, *, run_id, **kwargs) -> None:
+        self._begin(run_id)
+
+    def on_llm_end(self, response, *, run_id, **kwargs) -> None:
+        self._end(run_id, self.model_calls_ms)
+
+    def on_llm_error(self, error, *, run_id, **kwargs) -> None:
+        self._end(run_id, self.model_calls_ms)
+
+    def on_tool_start(self, serialized, input_str, *, run_id, **kwargs) -> None:
+        self._begin(run_id)
+
+    def on_tool_end(self, output, *, run_id, **kwargs) -> None:
+        self._end(run_id, self.tool_calls_ms)
+
+    def on_tool_error(self, error, *, run_id, **kwargs) -> None:
+        self._end(run_id, self.tool_calls_ms)
+
+    def summary(self) -> dict[str, Any]:
+        """Fields for a log line: each model call in order, plus total tool time."""
+        with self._lock:
+            return {"model_calls_ms": list(self.model_calls_ms), "tools_ms": sum(self.tool_calls_ms)}
+
+
 # ---------------------------------------------------------------- run
 
 def close_after_recursion_limit(graph: CompiledStateGraph, config: RunnableConfig) -> str:
@@ -195,14 +249,24 @@ def close_after_recursion_limit(graph: CompiledStateGraph, config: RunnableConfi
     return message
 
 
-def run_agent(question: str, thread_id: str | None = None, graph: CompiledStateGraph | None = None) -> dict[str, Any]:
-    """Ask one question on a thread and return the answer plus what was done to get it."""
+def run_agent(
+    question: str,
+    thread_id: str | None = None,
+    graph: CompiledStateGraph | None = None,
+    timer: StepTimer | None = None,
+) -> dict[str, Any]:
+    """Ask one question on a thread and return the answer plus what was done to get it.
+
+    Pass your own `timer` to read the step timings even if the run raises
+    (the API logs them on its 500 path); otherwise one is created here.
+    """
     graph = graph or get_graph()
     thread_id = thread_id or str(uuid.uuid4())
+    timer = timer or StepTimer()
     config = make_config(thread_id)
     hit_limit = False
     try:
-        state = graph.invoke({"messages": [HumanMessage(question)]}, config)
+        state = graph.invoke({"messages": [HumanMessage(question)]}, {**config, "callbacks": [timer]})
         last = state["messages"][-1]
         answer = last.text
         blocked = isinstance(last, AIMessage) and last.name == "guard"
@@ -217,4 +281,5 @@ def run_agent(question: str, thread_id: str | None = None, graph: CompiledStateG
         "tool_calls": state.get("tool_calls_count", 0),
         "blocked": blocked,
         "hit_recursion_limit": hit_limit,
+        **timer.summary(),
     }
