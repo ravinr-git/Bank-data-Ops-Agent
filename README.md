@@ -12,11 +12,11 @@ The sample warehouse (DuckDB, fixed seed) has 200 customers, 300 accounts and ~2
 
 The front end at http://localhost:8000, running in the Docker container (`claude-haiku-5-5`). Screenshots were taken with Playwright on 21 Dec 2026.
 
-**1. A reconciliation question.** The agent calls `reconcile_source_target` for November, finds the 11 missing transactions, explains the other problems that change the row count, and says how it got the figures. The "SQL used" section is expanded: here it shows none, because the built-in reconciliation tool answered the question without hand-written SQL.
+**1. A reconciliation question.** The agent calls `reconcile_source_target` for November, finds the 11 missing transactions, explains the other problems that change the row count, and says how it got the figures. The expanded "Tools and SQL used" panel lists every tool call with its arguments: here one `reconcile_source_target` call and no hand-written SQL. When the agent does write SQL, each query appears under a `run_sql` label.
 
-![November missing-transactions question and answer, with the SQL used section expanded](docs/images/01-november-missing.png)
+![November missing-transactions question and answer, with the tools and SQL panel expanded](docs/images/01-november-missing.png)
 
-**2. A follow-up on the same thread.** "And for October?" carries no context of its own. The conversation ID stays the same, the agent reuses the earlier question with the new month, and it finds 9 missing transactions.
+**2. A follow-up on the same thread.** "And for October?" carries no context of its own. The conversation ID stays the same, the agent reuses the earlier question with the new month, and it finds 9 missing transactions. The panel shows the same tool called with October's dates.
 
 ![Follow-up question "And for October?" answered on the same conversation thread](docs/images/02-october-follow-up.png)
 

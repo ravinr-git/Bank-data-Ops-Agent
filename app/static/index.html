@@ -36,6 +36,8 @@
   summary { cursor: pointer; font-size: 13px; color: var(--accent); }
   pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px;
         overflow-x: auto; font-size: 12.5px; margin: 8px 0 0; white-space: pre-wrap; }
+  .tool-name { margin-top: 10px; font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+  .tool-name + pre { margin-top: 4px; }
   form { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; }
   textarea { width: 100%; min-height: 76px; resize: vertical; padding: 10px 12px; font: inherit;
              color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
@@ -116,10 +118,23 @@
     if (!ok) return;
     turn.append(el("div", "meta",
       `${data.tool_calls} tool call${data.tool_calls === 1 ? "" : "s"} · ${(data.latency_ms / 1000).toFixed(1)} s`));
-    const sql = data.sql_queries || [];
+    // Every tool call in order: run_sql shows its query, the built-in tools show their arguments.
+    const tools = data.tools_used || [];
+    const nSql = tools.filter((t) => t.name === "run_sql").length;
     const d = el("details");
-    d.append(el("summary", null, sql.length ? `SQL used (${sql.length})` : "SQL used (none: answered with built-in tools)"));
-    sql.forEach((q) => d.append(el("pre", null, q)));
+    d.append(el("summary", null, tools.length
+      ? `Tools and SQL used (${tools.length} call${tools.length === 1 ? "" : "s"}, ${nSql} SQL quer${nSql === 1 ? "y" : "ies"})`
+      : "Tools and SQL used (none)"));
+    tools.forEach((t) => {
+      const step = el("div", "tool");
+      if (t.name === "run_sql") {
+        step.append(el("div", "tool-name", "run_sql"), el("pre", null, t.args.query || ""));
+      } else {
+        const args = Object.entries(t.args || {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
+        step.append(el("pre", null, `${t.name}(${args})`));
+      }
+      d.append(step);
+    });
     turn.append(d);
   }
 

@@ -94,7 +94,7 @@ def guard_node(state: AgentState) -> dict[str, Any]:
     question = state["messages"][-1]
     text = question.text if isinstance(question, HumanMessage) else ""
     refusal = check_question(text)
-    update: dict[str, Any] = {"sql_queries": [], "tool_calls_count": 0}  # new question: reset
+    update: dict[str, Any] = {"sql_queries": [], "tools_used": [], "tool_calls_count": 0}  # new question: reset
     if refusal:
         # name="guard" marks this as a guard refusal (the API maps it to HTTP 400).
         update["messages"] = [AIMessage(content=refusal, name="guard")]
@@ -128,6 +128,7 @@ def make_tools_node():
         return {
             "messages": result["messages"],
             "sql_queries": state.get("sql_queries", []) + new_sql,
+            "tools_used": state.get("tools_used", []) + [{"name": c["name"], "args": c["args"]} for c in calls],
             "tool_calls_count": state.get("tool_calls_count", 0) + len(calls),
         }
 
@@ -278,6 +279,7 @@ def run_agent(
         "answer": answer,
         "thread_id": thread_id,
         "sql_queries": state.get("sql_queries", []),
+        "tools_used": state.get("tools_used", []),
         "tool_calls": state.get("tool_calls_count", 0),
         "blocked": blocked,
         "hit_recursion_limit": hit_limit,

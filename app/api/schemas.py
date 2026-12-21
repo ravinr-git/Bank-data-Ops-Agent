@@ -9,6 +9,7 @@ one place and the CLI script gets exactly the same checks.
 from __future__ import annotations
 
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -36,10 +37,19 @@ class AskRequest(BaseModel):
     )
 
 
+class ToolUse(BaseModel):
+    name: str = Field(description="Tool name, e.g. reconcile_source_target or run_sql.")
+    args: dict[str, Any] = Field(description="The arguments the model called it with.")
+
+
 class AskResponse(BaseModel):
     answer: str
     thread_id: str
     sql_queries: list[str] = Field(description="Every run_sql query the agent ran for this question.")
+    tools_used: list[ToolUse] = Field(
+        default_factory=list,
+        description="Every tool call for this question, in order (run_sql calls included).",
+    )
     tool_calls: int = Field(description="Number of tool calls made for this question.")
     latency_ms: int
 

@@ -34,7 +34,7 @@ NOV_SQL = (
     "SELECT count(*) AS n FROM target_transactions "
     "WHERE txn_date >= DATE '2026-11-01' AND txn_date < DATE '2026-12-01'"
 )
-RESPONSE_KEYS = {"answer", "thread_id", "sql_queries", "tool_calls", "latency_ms"}
+RESPONSE_KEYS = {"answer", "thread_id", "sql_queries", "tools_used", "tool_calls", "latency_ms"}
 ERROR_KEYS = {"error_code", "message", "thread_id", "details"}
 
 
@@ -135,6 +135,7 @@ def test_ask_runs_tool_and_returns_full_shape(client, fake_model, nov_target_cou
     assert set(body) == RESPONSE_KEYS
     assert body["tool_calls"] == 1
     assert body["sql_queries"] == [NOV_SQL]
+    assert body["tools_used"] == [{"name": "run_sql", "args": {"query": NOV_SQL}}]
     # The number came from DuckDB through the real run_sql tool, not from the fake model.
     assert str(nov_target_count) in body["answer"]
     assert isinstance(body["latency_ms"], int) and body["latency_ms"] >= 0
@@ -157,6 +158,7 @@ def test_thread_id_is_returned_and_gives_memory(client, fake_model):
     assert first.json()["thread_id"] == second.json()["thread_id"] == "thread-abc"
     # Per-question counters were reset by the guard, not accumulated across the thread.
     assert second.json()["tool_calls"] == 1
+    assert len(second.json()["tools_used"]) == 1
     # The follow-up's model call saw the whole earlier exchange (MemorySaver).
     humans = [m.text for m in fake_model.calls[-1] if isinstance(m, HumanMessage)]
     assert humans == ["How many rows in November?", "And for October?"]

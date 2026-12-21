@@ -274,6 +274,7 @@ def ask(
         answer=result["answer"],
         thread_id=thread_id,
         sql_queries=result["sql_queries"],
+        tools_used=result["tools_used"],
         tool_calls=result["tool_calls"],
         latency_ms=latency_ms,
     )

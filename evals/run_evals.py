@@ -70,7 +70,7 @@ def run_one(graph, item: dict[str, Any]) -> dict[str, Any]:
             result = run_agent(question, thread_id=thread_id, graph=graph)
             error = None
         except Exception as exc:  # noqa: BLE001 - one failing question must not stop the run
-            result = {"answer": "", "sql_queries": [], "tool_calls": 0, "blocked": False,
+            result = {"answer": "", "sql_queries": [], "tools_used": [], "tool_calls": 0, "blocked": False,
                       "hit_recursion_limit": False}
             error = f"{type(exc).__name__}: {exc}"
         turns.append({"question": question, **result, "error": error,
