@@ -24,3 +24,5 @@ langsmith>=0.18,<1
 # --- Tests ---
 pytest>=9.2,<10
 httpx>=0.29,<1                  # required by FastAPI's TestClient
+
+mcp>=2.4,<3

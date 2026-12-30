@@ -125,6 +125,39 @@ make evals                             # calls the real model; costs ~2 cents
 
 ---
 
+## Use it from Claude Desktop (MCP)
+
+The same six tools are also available through an [MCP](https://modelcontextprotocol.io) server, `app/mcp_server.py`, so any MCP client can reconcile the data without the web page or the API. It registers the existing `ALL_TOOLS` list, so there is one copy of the tool logic for both routes.
+
+```mermaid
+flowchart LR
+    B[Browser / curl] --> G[FastAPI + LangGraph agent] --> T[Six shared tools]
+    D[Claude Desktop or<br/>another MCP client] -->|MCP over stdio| M[app/mcp_server.py] --> T
+    T --> DB[(DuckDB<br/>read-only)]
+```
+
+Run `make setup && make data`, then add this to Claude Desktop's `claude_desktop_config.json` with your own path, and restart the app:
+
+```json
+{
+  "mcpServers": {
+    "bank-data-ops": {
+      "command": "/FULL/PATH/Bank-data-Ops-Agent/.venv/bin/python",
+      "args": ["-m", "app.mcp_server"],
+      "env": {"PYTHONPATH": "/FULL/PATH/Bank-data-Ops-Agent"}
+    }
+  }
+}
+```
+
+Then ask: "How many November 2026 transactions are missing from the target table?" The answer should be 11.
+
+**Safety without the agent.** An MCP client does not pass through the LangGraph guard node, so that prompt-injection check does not apply on this route. Writes are still refused, because the SELECT-only check and the read-only database connection sit inside the tools. `read_only_hint` is only a label for the client and enforces nothing.
+
+`tests/test_mcp.py` checks that every tool is listed, that November returns 11 missing transactions, and that `DROP TABLE` is refused.
+
+---
+
 ## Example questions
 
 Real responses from the Docker container (`claude-haiku-5-5`, 21 Dec 2026), answers trimmed only where marked.
@@ -230,7 +263,7 @@ The first numeric scorer pulled every number out of the answer and passed if any
 
 ## How it was built
 
-Built with Claude Code as a pair programmer. I wrote the spec, ran each phase, reviewed and tested the output, and debugged the failures listed above.
+Built with Claude Code as a pair programmer. I wrote the spec, ran each phase, reviewed and tested the output, and debugged the failures listed above. The MCP server was added later, with Claude helping on the design and code; I set it up, connected it to Claude Desktop and ran the tests.
 
 ---
 
